@@ -1,13 +1,38 @@
 [package]
 name = "packman"
-version = "0.1.1"
-edition = "2021"
+version = "0.1.0"
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+[profile.release]
+strip = true # Automatically strip symbols from the binary
 
 [dependencies]
-regex = "1.5.5"
-reqwest = { version = "0.11", features = ["blocking"]}
-tokio = "1"
-toml = "0.5.9"
-serde = {version = "1.0.136", features = ["derive"]}
+regex = "1.13"
+reqwest = { version = "0.13", features = ["blocking"] }
+tokio = "1.54"
+toml = "1.2"
+serde = { version = "1.0", features = ["derive"] }
+main_error = "0.1.2"
+clap = "4.6.10"
+color-eyre = "0.6.5"
+
+[lints.clippy]
+# UM, ACTUALLY
+pedantic = { level = "warn", priority = -1 }
+# DEVELOPING LINTS
+nursery = { level = "warn", priority = -1 }
+# DENY PANICS
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+arithmetic_side_effects = "warn"
+unreachable = "deny"
+unimplemented = "deny"
+unchecked_time_subtraction = "deny"
+todo = "deny"
+string_slice = "deny"
+panic_in_result_fn = "deny"
+panic = "deny"
+exit = "deny"
+as_conversions = "deny"
