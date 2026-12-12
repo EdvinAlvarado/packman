@@ -3,28 +3,30 @@ name = "acl"
 version = "2.3.1"
 release = 1
 description = "acl file"
-arch = ["any"]
-licenses = []
+arch = "any"
+license = "GPL-2.0-or-later"
 url = "https://savannah.nongnu.org/projects/acl"
 
 [source]
-md5sums = ["95ce715fe09acca7c12d3306d0f076b2"]
-sources = ["https://download.savannah.gnu.org/releases/$pkgname/$pkgname-$pkgver.tar.xz"]
+checksums = ["95ce715fe09acca7c12d3306d0f076b2"]
+sources = [
+	"https://download.savannah.gnu.org/releases/$pkgname/$pkgname-$pkgver.tar.xz",
+]
 
 [depends]
-
-
-[depends.makedepends]
-
-[depends.optdepends]
+runtime = ["glibc"]
+build = ["gcc", "make"]
+opt = [
+	"docbook-xsl",
+	"docbook-xml",
+	"perl-dbd-sqlite",
+	"perl-dbi",
+	"perl-xml-parser",
+]
 
 
 [relations]
-provides = []
-conflicts = []
-replaces = []
+provides = ["acl"]
+conflicts = ["acl-rs"]
+replaces = ["acl-rs"]
 
-
-[others]
-backup = []
-install = ""
