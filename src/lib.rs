@@ -157,7 +157,7 @@ impl PkgBuilder {
                 download(&url, &filepath)?;
             }
         }
-        Ok(())
+        Ok(srcdir)
     }
 }
 
