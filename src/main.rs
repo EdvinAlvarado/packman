@@ -1,23 +1,39 @@
-mod program;
-mod package;
-use program::Program;
-use std::io::ErrorKind;
+use clap::Parser;
+use color_eyre::eyre::{Result, eyre};
+use packman::PkgBuilder;
+use std::fs;
+use std::path::{Path, PathBuf};
 
+#[derive(Parser)]
+#[command(author, version, about)]
+struct Cli {
+    /// download the source files for the package
+    #[arg(short, long)]
+    download: bool,
 
-fn main() -> Result<(), ErrorKind>{
-    let mut program = Program::new();
-    for (i, ar) in std::env::args().enumerate() {
-        match i {
-            0 => {},
-            1 => {
-                match &ar.as_str()[..2] {
-                    "-S"    => {program.function = 'S'; program.parameters = ar.as_str()[2..].to_string();}
-                    _       => {return Err(ErrorKind::InvalidInput);}
-                }
-            },
-            _ => {program.packages.push(ar);}
+    /// Packages to build
+    #[arg(required = true)]
+    packages: Vec<PathBuf>,
+}
+
+fn main() -> Result<()> {
+    color_eyre::install()?;
+
+    let cli = Cli::parse();
+
+    for pkg in cli.packages {
+        let pkgbuild = PkgBuilder::from_file(&pkg)?;
+
+        if cli.download {
+            pkgbuild.download().map_err(|e| {
+                eyre!(
+                    "Error downloading sources for package '{}': {}",
+                    pkgbuild.package.name,
+                    e
+                )
+            })?;
         }
     }
-    println!("{:?}", program);
-    program.run()
+
+    Ok(())
 }
