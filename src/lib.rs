@@ -122,15 +122,19 @@ impl Eq for PkgBuilder {}
 
 impl PkgBuilder {
     fn srcdir(&self) -> Result<PathBuf> {
-        Ok(packman_srcdir()?
-            .join(&self.package.name)
-            .join(&self.package.version))
+        Ok(packman_srcdir()?.join(self.namever()))
     }
     fn variable_replacer(&self, input: &str) -> String {
         input
             .replace("$pkgname", &self.package.name)
             .replace("$pkgver", &self.package.version)
             .replace("$pkgrel", &self.package.release.to_string())
+    }
+    fn namever(&self) -> String {
+        format!(
+            "{}-{}-{}",
+            self.package.name, self.package.version, self.package.release
+        )
     }
 
     /// Returns the directory where it was downloaded to.
