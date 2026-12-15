@@ -228,3 +228,20 @@ fn download(url: &str, dest: &Path) -> Result<u64> {
     eprintln!();
     Ok(done)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn test_download() -> Result<()> {
+        let pkgbuild_file = PathBuf::from("test/hello.toml");
+        let pkgbuild = PkgBuilder::from_file(&pkgbuild_file)?;
+        let download_dir = pkgbuild.download()?;
+        assert!(download_dir.exists());
+        assert!(download_dir.read_dir()?.next().is_some()); // Check if the directory is not empty
+        fs::remove_dir_all(download_dir)?; // Clean up after test
+        Ok(())
+    }
+}
