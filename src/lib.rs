@@ -1,8 +1,7 @@
-use std::path::{Path, PathBuf};
-
 use color_eyre::eyre::{Result, eyre};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 // --- Structs ----------------------------
@@ -169,6 +168,7 @@ impl PkgBuilder {
     }
 }
 
+// --- Functions ----------------------------
 /// Errors if the `PACKMAN_SRCDIR` environment variable is not set and the path doesn' exist or if the current directory cannot be determined.
 fn packman_srcdir() -> Result<PathBuf> {
     let packsrc = std::env::var("PACKMAN_SRCDIR")
