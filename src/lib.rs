@@ -137,6 +137,14 @@ impl PkgBuilder {
         )
     }
 
+    pub fn from_file(file: &Path) -> Result<PkgBuilder> {
+        toml::from_str(&std::fs::read_to_string(file)?).map_err(|e| {
+            eyre!(
+                "Failed: {} doesn't seem to be a valid PKGBUILD:\r\t{e}",
+                file.display()
+            )
+        })
+    }
     /// Returns the directory where it was downloaded to.
     pub fn download(&self) -> Result<PathBuf> {
         let srcdir = self.srcdir()?;
