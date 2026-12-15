@@ -7,18 +7,18 @@ use std::time::{Duration, Instant};
 
 // --- Structs ----------------------------
 #[derive(Debug, Serialize, Deserialize)]
-struct PkgBuilder {
-    package: Package,
+pub struct PkgBuilder {
+    pub package: Package,
     source: Source,
     depends: Option<Dependencies>,
     relations: Option<Relations>,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
-struct Package {
-    name: String,
-    version: String,
-    release: u32,
+pub struct Package {
+    pub name: String,
+    pub version: String,
+    pub release: u32,
     description: String,
     arch: String,
     license: String,
@@ -133,7 +133,8 @@ impl PkgBuilder {
             .replace("$pkgrel", &self.package.release.to_string())
     }
 
-    fn src_download(&self) -> Result<()> {
+    /// Returns the directory where it was downloaded to.
+    pub fn download(&self) -> Result<PathBuf> {
         let srcdir = self.srcdir()?;
         std::fs::create_dir_all(&srcdir)?;
 
