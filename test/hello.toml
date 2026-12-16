@@ -22,8 +22,12 @@ opt = [
 	"perl-xml-parser",
 ]
 
-
 [relations]
 provides = ["hello"]
 conflicts = ["hello-rs"]
 replaces = ["hello-rs"]
+
+[scripts]
+prepare = ["tar -xf $pkgname-$pkgver.tar.gz"]
+build = ["cd $pkgname-$pkgver", "./configure", "make"]
+package = ["install -Dm755 $pkgname-$pkgver/hello pkgdir/usr/bin/hello"]

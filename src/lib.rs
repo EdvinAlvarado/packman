@@ -1,8 +1,12 @@
-use color_eyre::eyre::{Result, eyre};
+use color_eyre::eyre::{eyre, Result};
 use serde::{Deserialize, Serialize};
+use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::process::ExitStatus;
 use std::time::{Duration, Instant};
+use tempfile;
 
 // --- Structs ----------------------------
 #[derive(Debug, Serialize, Deserialize)]
@@ -11,6 +15,7 @@ pub struct PkgBuilder {
     source: Source,
     depends: Option<Dependencies>,
     relations: Option<Relations>,
+    scripts: Option<Scripts>,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -42,6 +47,13 @@ struct Relations {
     provides: Option<Vec<String>>,
     conflicts: Option<Vec<String>>,
     replaces: Option<Vec<String>>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Scripts {
+    prepare: Option<Vec<String>>,
+    build: Option<Vec<String>>,
+    package: Option<Vec<String>>,
 }
 
 // --- Implementations ----------------------------
@@ -121,7 +133,10 @@ impl Eq for PkgBuilder {}
 
 impl PkgBuilder {
     fn srcdir(&self) -> Result<PathBuf> {
-        Ok(packman_srcdir()?.join(self.namever()))
+        Ok(get_dir_from_env_or_curr("PACKMAN_SRCDIR")?.join(self.namever()))
+    }
+    fn pkgfile(&self) -> Result<PathBuf> {
+        Ok(get_dir_from_env_or_curr("PACKMAN_PKGDIR")?.join(format!("{}.tar.zst", self.namever())))
     }
     fn variable_replacer(&self, input: &str) -> String {
         input
@@ -135,6 +150,34 @@ impl PkgBuilder {
             self.package.name, self.package.version, self.package.release
         )
     }
+    fn run_cmds(&self, cmds: &[String], run_dir: &Path) -> Result<()> {
+        let cmds: Vec<String> = cmds.iter().map(|cmd| self.variable_replacer(cmd)).collect();
+        let script = format!("set -eu\n{}\n", cmds.join("\n"));
+        Command::new("sh")
+            .arg("-c")
+            .arg(script)
+            .current_dir(run_dir)
+            .status()
+            .map_err(|e| eyre!("Failed to execute script: {}", e))?
+            .success()
+            .then(|| ())
+            .ok_or_else(|| eyre!("Script execution failed"));
+        Ok(())
+    }
+    fn package_dir(&self, dir: &Path) -> Result<()> {
+        let out = self.pkgfile()?;
+        let buf = std::io::BufWriter::with_capacity(1 << 20, fs::File::create(out.clone())?);
+        let enc = zstd::stream::write::Encoder::new(buf, 3)?; // level 0..=22; 3 = default, 19/22 = max
+        let mut tar = tar::Builder::new(enc);
+
+        tar.follow_symlinks(false); // store symlinks as links, never dereference them
+        tar.append_dir_all("", dir)?; // "" is the key: strip `dir` from entry paths
+
+        let enc = tar.into_inner()?; // writes the tar end-of-archive blocks
+        let mut buf = enc.finish()?; // closes the zstd frame and returns the BufWriter
+        buf.flush()?; // optionally: buf.into_inner()?.sync_all()?;
+        Ok(())
+    }
 
     pub fn from_file(file: &Path) -> Result<PkgBuilder> {
         toml::from_str(&std::fs::read_to_string(file)?).map_err(|e| {
@@ -147,7 +190,8 @@ impl PkgBuilder {
     /// Returns the directory where it was downloaded to.
     pub fn download(&self) -> Result<PathBuf> {
         let srcdir = self.srcdir()?;
-        std::fs::create_dir_all(&srcdir)?;
+        fs::create_dir_all(&srcdir)?;
+        println!("Downloading sources to {}", srcdir.display());
 
         for source in &self.source.sources {
             let url = self.variable_replacer(source);
@@ -166,17 +210,67 @@ impl PkgBuilder {
         }
         Ok(srcdir)
     }
+    /// builds the package and returns the path to the built package.
+    /// Copies all the files in srcdir to a temporary directory, runs the prepare, build and package scripts if they exist, and then packages the temporary directory into a tar.zst file in pkgdir.
+    /// The scripts are run in the temporary directory, and can use the variables $pkgname, $pkgver and $pkgrel to refer to the package name, version and release respectively.
+    /// The scripts are run in the order: prepare, build, package. If any of the scripts fail, the build fails.
+    /// The scripts are combined into a single shell script and run with `sh -c`. The scripts are run with `set -eu` to exit on error and treat unset variables as errors.
+    pub fn build(&self) -> Result<PathBuf> {
+        let build_dir = tempfile::tempdir()?;
+        let pkgdir = build_dir.path().join("pkgdir");
+        fs::create_dir_all(&pkgdir)?;
+        let srcdir = self.srcdir()?;
+
+        for entry in fs::read_dir(&srcdir)? {
+            let entry = entry?;
+            let dest_path = build_dir.path().join(entry.file_name());
+            fs::copy(entry.path(), dest_path)?;
+        }
+
+        match self.scripts {
+            Some(ref scripts) => {
+                scripts
+                    .prepare
+                    .as_ref()
+                    .map_or(Ok(()), |cmds| self.run_cmds(cmds, build_dir.path()))?;
+                scripts
+                    .build
+                    .as_ref()
+                    .map_or(Ok(()), |cmds| self.run_cmds(cmds, build_dir.path()))?;
+                scripts
+                    .package
+                    .as_ref()
+                    .map_or(Ok(()), |cmds| self.run_cmds(cmds, build_dir.path()))?;
+            }
+            None => {
+                ();
+            }
+        }
+        self.package_dir(&pkgdir)?;
+        let pkgfile = self.pkgfile()?;
+        if pkgfile.exists() {
+            println!("Package built successfully: {}", pkgfile.display());
+            Ok(pkgfile)
+        } else {
+            return Err(eyre!(
+                "Package build failed: {} not found",
+                pkgfile.display()
+            ));
+        }
+    }
 }
 
 // --- Functions ----------------------------
-/// Errors if the `PACKMAN_SRCDIR` environment variable is not set and the path doesn' exist or if the current directory cannot be determined.
-fn packman_srcdir() -> Result<PathBuf> {
-    let packsrc = std::env::var("PACKMAN_SRCDIR")
+fn get_dir_from_env_or_curr(var_name: &str) -> Result<PathBuf> {
+    let dir = std::env::var(var_name)
         .map(PathBuf::from)
         .map(|p| (p.exists(), p));
-    match packsrc {
+    match dir {
         Ok((true, p)) => Ok(p),
-        Ok((false, _)) => Err(eyre!("PACKMAN_SRCDIR is set but the path does not exist.")),
+        Ok((false, p)) => {
+            fs::create_dir_all(&p).map_err(|e| eyre!("Failed to create {}: {}", var_name, e))?;
+            Ok(p)
+        }
         Err(_) => {
             std::env::current_dir().map_err(|e| eyre!("Failed to get current directory: {}", e))
         }

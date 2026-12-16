@@ -1,5 +1,5 @@
 use clap::Parser;
-use color_eyre::eyre::{Result, eyre};
+use color_eyre::eyre::{eyre, Result};
 use packman::PkgBuilder;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,6 +10,9 @@ struct Cli {
     /// download the source files for the package
     #[arg(short, long)]
     download: bool,
+    /// build the package after downloading the source files
+    #[arg(short, long)]
+    build: bool,
 
     /// Packages to build
     #[arg(required = true)]
@@ -32,6 +35,11 @@ fn main() -> Result<()> {
                     e
                 )
             })?;
+        }
+        if cli.build {
+            pkgbuild
+                .build()
+                .map_err(|e| eyre!("Error building package '{}': {}", pkgbuild.package.name, e))?;
         }
     }
 
